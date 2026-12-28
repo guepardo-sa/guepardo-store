@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#2B0710" />
+  <title>Guepardo App | تطبيق المتجر</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&family=Cinzel:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #2B0710;
+      --panel: #1C040A;
+      --card: #3A0A15;
+      --surface: #4A0E1B;
+      --gold: #D8B57A;
+      --text: #FAF6F1;
+      --muted: rgba(250, 246, 241, 0.72);
+      --border: rgba(216, 181, 122, 0.28);
+    }
+    body {
+      font-family: 'Cairo', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+    }
+    .brand-serif { font-family: 'Cinzel', Georgia, serif; letter-spacing: 0.14em; }
+    .bg-panel { background: var(--panel); }
+    .bg-card { background: var(--card); }
+    .bg-surface { background: var(--surface); }
+    .text-gold { color: var(--gold); }
+    .bg-gold { background: var(--gold); color: #2B0710; }
+    .border-gold { border-color: var(--border); }
+    .inp {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+    .inp:focus { border-color: var(--gold); }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .st-new { background: rgba(216,181,122,.18); color: #D8B57A; border: 1px solid rgba(216,181,122,.45); }
+    .st-prep { background: rgba(59,130,246,.2); color: #93C5FD; border: 1px solid rgba(59,130,246,.45); }
+    .st-done { background: rgba(34,197,94,.2); color: #86EFAC; border: 1px solid rgba(34,197,94,.45); }
+    .st-cancel { background: rgba(239,68,68,.2); color: #FCA5A5; border: 1px solid rgba(239,68,68,.45); }
+    #appBgLayer {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #invoicePrintArea, #invoicePrintArea * { visibility: visible; }
+      #invoicePrintArea { position: fixed; inset: 0; background: #fff; color: #111; padding: 24px; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <div id="appBgLayer"></div>
+
+  <!-- شاشة إغلاق للزوار فقط (لا تمنع المالك) -->
+  <div id="maintenanceOverlay" class="fixed inset-0 z-[90] hidden bg-panel/95 backdrop-blur-md flex items-center justify-center p-6 text-center">
+    <div class="max-w-md w-full bg-card border border-gold rounded-3xl p-7 space-y-4 shadow-2xl">
+      <div class="text-4xl">🔒</div>
+      <h2 class="text-2xl font-black text-gold">المتجر مغلق مؤقتاً</h2>
+      <p id="maintMessage" class="text-sm text-[var(--muted)] leading-relaxed">
+        نقوم حالياً بتحديث المنتجات والطلبات، سنعود قريباً.
+      </p>
+      <a id="maintWaBtn" href="#" target="_blank" rel="noopener" class="inline-block bg-gold px-5 py-2.5 rounded-xl text-xs font-black">تواصل واتساب</a>
+    </div>
+  </div>
+
+  <!-- نافذة دخول المالك السريعة -->
+  <div id="adminPinModal" class="fixed inset-0 z-[95] hidden flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+    <form id="adminPinForm" class="max-w-sm w-full bg-card border border-gold rounded-3xl p-6 space-y-4 shadow-2xl text-center">
+      <div class="text-3xl">🛡️</div>
+      <h3 class="text-lg font-black text-gold">دخول لوحة التحكم</h3>
+      <p class="text-xs text-[var(--muted)]">دخول سريع لحسابك <span dir="ltr" class="text-gold">startsjojo@gmail.com</span> (أو بالرقم السري المحلي إذا انقطع Firebase).</p>
+      <input id="adminEmailInput" type="email" dir="ltr" value="startsjojo@gmail.com" class="inp text-left" required />
+      <input id="adminPinInput" type="password" placeholder="كلمة مرور Firebase أو الرقم السري" class="inp text-center text-sm" />
+      <div id="adminPinError" class="text-xs text-red-300 font-bold hidden">تعذر الدخول — تأكدي من كلمة المرور أو الرقم السري</div>
+      <div class="flex gap-2">
+        <button type="submit" class="bg-gold flex-1 py-2.5 rounded-xl text-xs font-black">دخول</button>
+        <button id="cancelPinBtn" type="button" class="px-4 py-2.5 rounded-xl bg-surface border border-gold text-xs font-extrabold">إلغاء</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- شريط الإعلان -->
+  <div id="announcementBar" class="bg-panel border-b border-gold text-gold text-center text-xs font-bold py-2 px-4">
+    تطبيق جيباردو • القهوة • الماتشا • الأدوات • الزينة • الهدايا
+  </div>
+
+  <!-- الهيدر العلوي -->
+  <header class="sticky top-0 z-30 bg-panel/95 backdrop-blur border-b border-gold">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 cursor-pointer select-none" id="secretOwnerTrigger" title="اضغطي 5 مرات لفتح التحكم">
+        <div id="logoContainer" class="w-10 h-10 rounded-full bg-[#FAF6F1] border border-[#D8B57A] flex items-center justify-center overflow-hidden transition-all">
+          <img id="logoImg" src="guepardo-logo_2.png" alt="Guepardo" class="w-full h-full object-contain p-1" />
+          <span id="logoFallback" class="hidden brand-serif font-extrabold text-[#2B0710] text-sm">G</span>
+        </div>
+        <div>
+          <div id="appBrandName" class="brand-serif font-extrabold text-gold text-base leading-none">GUEPARDO</div>
+          <div id="appBrandSub" class="text-[11px] text-[var(--muted)]">تطبيق المتجر</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="closedPill" class="hidden px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-400/50 text-red-200 text-[11px] font-extrabold">مغلق للزوار</span>
+        <button id="installAppBtn" type="button" class="hidden px-3 py-2 rounded-xl border border-[#D8B57A] text-gold text-xs font-extrabold">تثبيت التطبيق</button>
+        <button id="topCartBtn" type="button" class="bg-gold px-3.5 py-2 rounded-xl text-xs font-black">
+          السلة (<span id="headerCartCount">0</span>)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- شريط التنقل السفلي: للزوار (المتجر + السلة) فقط، وللمالك يضاف (الطلبات + التحكم) -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-panel/95 backdrop-blur border-t border-gold">
+    <div id="bottomNavGrid" class="max-w-xl mx-auto grid grid-cols-2 text-[11px] font-extrabold">
+      <button type="button" data-tab="tabStore" class="nav-tab py-3 flex flex-col items-center gap-1 bg-gold">
+        <span>🛍️</span><span>المتجر</span>
+      </button>
+      <button type="button" data-tab="tabCart" class="nav-tab py-3 flex flex-col items-center gap-1 text-[var(--muted)]">
+        <span>🧺</span><span>السلة (<span id="navCartCount">0</span>)</span>
+      </button>
+      <button id="ordersNavBtn" type="button" data-tab="tabOrders" class="nav-tab hidden py-3 flex-col items-center gap-1 text-[var(--muted)]">
+        <span>🧾</span><span>الطلبات</span>
+      </button>
+      <button id="adminNavBtn" type="button" data-tab="tabAdmin" class="nav-tab hidden py-3 flex-col items-center gap-1 text-[var(--muted)]">
+        <span>⚙️</span><span>التحكم</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- محتوى التطبيق -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 pb-24 space-y-6">
+    <!-- 1) المتجر -->
+    <section id="tabStore" class="app-tab space-y-6">
+      <div class="bg-card border border-gold rounded-3xl p-5 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div class="space-y-1.5">
+          <div id="heroBadge" class="text-xs font-extrabold text-gold">اختياراتك.. صيدة تستاهل</div>
+          <h1 id="heroTitle" class="text-2xl sm:text-3xl font-black">متجر جيباردو للقهوة والماتشا والهدايا</h1>
+          <p id="heroDesc" class="text-xs sm:text-sm text-[var(--muted)] max-w-2xl">
+            تطبيق متكامل مع سلة، خيار إهداء برقم جوال المهدى إليه، حساب التوصيل، وفواتير قابلة للطباعة.
+          </p>
+        </div>
+        <div class="bg-surface border border-gold rounded-2xl px-4 py-3 text-xs space-y-1 shrink-0">
+          <div class="text-gold font-extrabold">التواصل والطلبات</div>
+          <div class="text-[var(--muted)]">واتساب: <span id="heroWaDisplay" dir="ltr" class="font-bold text-[var(--text)]">0564862508</span></div>
+        </div>
+      </div>
+
+      <div id="categoryTabs" class="flex flex-wrap gap-2"></div>
+      <div id="productsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- 2) السلة -->
+    <section id="tabCart" class="app-tab hidden space-y-5">
+      <div class="bg-card border border-gold rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-black text-gold">سلة المشتريات</h2>
+          <button id="clearCartBtn" type="button" class="text-xs text-red-300 underline font-bold">تفريغ السلة</button>
+        </div>
+        <div id="cartItemsList" class="space-y-3"></div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-card border border-gold rounded-3xl p-5 space-y-3">
+          <h3 class="text-base font-black text-gold">بيانات العميل والتوصيل</h3>
+          <input id="custName" type="text" placeholder="اسم العميل" class="inp" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="custPhone" type="text" dir="ltr" placeholder="جوال العميل (05xxxxxxxx)" class="inp text-left" />
+            <input id="custCity" type="text" placeholder="المدينة / الحي" class="inp" />
+          </div>
+          <input id="custAddress" type="text" placeholder="العنوان التفصيلي" class="inp" />
+
+          <div class="pt-2 border-t border-gold space-y-2.5">
+            <label class="flex items-center gap-2 text-sm font-extrabold text-gold cursor-pointer">
+              <input id="giftToggle" type="checkbox" class="accent-[#D8B57A]" />
+              <span>🎁 هذا الطلب هدية؟</span>
+            </label>
+            <div id="giftBox" class="hidden bg-surface border border-gold rounded-2xl p-3 space-y-2.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="giftName" type="text" placeholder="اسم المهدى إليه" class="inp" />
+                <input id="giftPhone" type="text" dir="ltr" placeholder="رقم جوال المهدى إليه" class="inp text-left" />
+              </div>
+              <input id="giftMsg" type="text" placeholder="عبارة الإهداء (اختياري)" class="inp" />
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-card border border-gold rounded-3xl p-5 space-y-4">
+          <h3 class="text-base font-black text-gold">طريقة الدفع والملخص</h3>
+          <div id="cartPayMethods" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-bold"></div>
+          <div id="cartExtraFields" class="space-y-2.5"></div>
+
+          <div class="bg-surface border border-gold rounded-2xl p-4 space-y-2 text-sm">
+            <div class="flex justify-between"><span>المجموع الفرعي</span><span id="sumSub">0 ر.س</span></div>
+            <div class="flex justify-between"><span>التوصيل</span><span id="sumDel">0 ر.س</span></div>
+            <div class="flex justify-between font-black text-gold text-base pt-2 border-t border-gold">
+              <span>الإجمالي</span><span id="sumTot">0 ر.س</span>
+            </div>
+          </div>
+
+          <button id="submitOrderBtn" type="button" class="bg-gold w-full py-3.5 rounded-2xl font-black text-sm shadow-lg">
+            إصدار فاتورة وتسجيل الطلب + واتساب
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3) الطلبات (للمالك فقط) -->
+    <section id="tabOrders" class="app-tab hidden space-y-5">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-card border border-gold rounded-2xl p-4"><div class="text-xs text-[var(--muted)]">إجمالي الطلبات</div><div id="ordTotalCount" class="text-2xl font-black text-gold">0</div></div>
+        <div class="bg-card border border-gold rounded-2xl p-4"><div class="text-xs text-[var(--muted)]">الإيرادات النشطة</div><div id="ordActiveRev" class="text-2xl font-black text-emerald-300">0 ر.س</div></div>
+        <div class="bg-card border border-gold rounded-2xl p-4"><div class="text-xs text-[var(--muted)]">مكتملة</div><div id="ordDoneCount" class="text-2xl font-black text-sky-300">0</div></div>
+        <div class="bg-card border border-gold rounded-2xl p-4"><div class="text-xs text-[var(--muted)]">ملغاة</div><div id="ordCancelCount" class="text-2xl font-black text-red-300">0</div></div>
+      </div>
+      <div class="bg-card border border-gold rounded-2xl p-3 flex flex-col sm:flex-row gap-2.5">
+        <input id="ordSearch" type="text" placeholder="بحث برقم الفاتورة أو العميل أو جوال الهدية..." class="inp flex-1" />
+        <select id="ordFilter" class="inp sm:w-44">
+          <option value="all">كل الحالات</option>
+          <option value="new">جديد</option>
+          <option value="preparing">قيد التجهيز</option>
+          <option value="completed">مكتمل</option>
+          <option value="cancelled">ملغي</option>
+        </select>
+      </div>
+      <div id="ordersList" class="space-y-3"></div>
+    </section>
+
+    <!-- 4) التحكم (للمالك فقط) -->
+    <section id="tabAdmin" class="app-tab hidden space-y-5">
+      <div class="bg-card border border-gold rounded-3xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-lg font-black text-gold">معدل الزوار والتحليلات</h2>
+          <button id="resetStatsBtn" type="button" class="text-xs underline text-[var(--muted)]">تصفير الإحصائيات</button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div class="bg-surface border border-gold rounded-2xl p-3"><div class="text-[11px] text-[var(--muted)]">الزيارات</div><div id="stVisits" class="text-xl font-black text-gold">0</div></div>
+          <div class="bg-surface border border-gold rounded-2xl p-3"><div class="text-[11px] text-[var(--muted)]">الجلسات</div><div id="stSessions" class="text-xl font-black text-gold">0</div></div>
+          <div class="bg-surface border border-gold rounded-2xl p-3"><div class="text-[11px] text-[var(--muted)]">النقرات</div><div id="stClicks" class="text-xl font-black text-gold">0</div></div>
+          <div class="bg-surface border border-gold rounded-2xl p-3"><div class="text-[11px] text-[var(--muted)]">نقرات/زيارة</div><div id="stCtr" class="text-xl font-black text-gold">0.00</div></div>
+          <div class="bg-surface border border-gold rounded-2xl p-3"><div class="text-[11px] text-[var(--muted)]">معدل التحويل</div><div id="stConv" class="text-xl font-black text-emerald-300">0%</div></div>
+        </div>
+        <div id="visitorLogs" class="max-h-36 overflow-y-auto space-y-1 text-xs"></div>
+      </div>
+
+      <form id="adminConfigForm" class="bg-card border border-gold rounded-3xl p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-base font-black text-gold">إعدادات التطبيق والهوية والتقفيل</h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="flex items-center gap-2 text-xs font-black bg-surface border border-gold px-3 py-1.5 rounded-xl cursor-pointer">
+              <input id="cfgClosed" type="checkbox" class="accent-[#D8B57A]" />
+              <span>🔒 تقفيل التطبيق ع الزوار</span>
+            </label>
+            <button id="lockAdminBtn" type="button" class="px-3 py-1.5 rounded-xl bg-surface border border-gold text-xs font-extrabold text-gold">إخفاء التحكم</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input id="cfgAppName" type="text" placeholder="اسم التطبيق" class="inp" />
+          <input id="cfgAppSub" type="text" placeholder="وصف قصير" class="inp" />
+          <input id="cfgAdminPin" type="text" placeholder="رقم سري احتياطي" class="inp" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label class="bg-surface border border-gold rounded-xl px-3 py-2 text-xs font-extrabold text-gold cursor-pointer flex items-center justify-between">
+            <span>🖼️ رفع صورة خلفية</span>
+            <input id="cfgBgFile" type="file" accept="image/*" class="hidden" />
+          </label>
+          <label class="bg-surface border border-gold rounded-xl px-3 py-2 text-xs font-extrabold text-gold cursor-pointer flex items-center justify-between">
+            <span>🐆 تغيير الشعار</span>
+            <input id="cfgLogoFile" type="file" accept="image/*" class="hidden" />
+          </label>
+        </div>
+        <div class="bg-surface border border-gold rounded-2xl p-3 space-y-2.5">
+          <div class="text-xs font-black text-gold">✨ ثيمات فخمة جاهزة</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-bold">
+            <button type="button" data-preset="royal" class="py-2 rounded-xl border border-gold bg-[#2B0710] text-[#D8B57A]">برغندي ملكي</button>
+            <button type="button" data-preset="obsidian" class="py-2 rounded-xl border border-gold bg-[#0F0F11] text-[#D8B57A]">أسود وذهبي</button>
+            <button type="button" data-preset="cream" class="py-2 rounded-xl border border-gold bg-[#FAF6F1] text-[#2B0710]">كريمي فاخر</button>
+            <button type="button" data-preset="emerald" class="py-2 rounded-xl border border-gold bg-[#06231C] text-[#D8B57A]">زمردي وذهبي</button>
+          </div>
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <span class="text-[11px] font-bold text-[var(--muted)]">حجم الشعار:</span>
+            <input id="cfgLogoSize" type="range" min="36" max="64" step="2" class="flex-1 accent-[#D8B57A]" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-gold/30 text-[11px] font-bold">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="cfgShowAnnouncement" type="checkbox" class="accent-[#D8B57A]" />
+              <span>إظهار شريط الإعلان</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="cfgShowLogo" type="checkbox" class="accent-[#D8B57A]" />
+              <span>إظهار الشعار</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="cfgShowHeroBox" type="checkbox" class="accent-[#D8B57A]" />
+              <span>إظهار صندوق الواتساب بالهيرو</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="cfgShowFooterDoc" type="checkbox" class="accent-[#D8B57A]" />
+              <span>إظهار الوثيقة بالفوتر</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
+            <input id="cfgHeroBadge" type="text" placeholder="الشارة الصغيرة بالهيرو" class="inp" />
+            <input id="cfgFooterNote" type="text" placeholder="نص الفوتر المخصص" class="inp" />
+          </div>
+        </div>
+        <input id="cfgMaintMsg" type="text" placeholder="رسالة شاشة التقفيل للزوار" class="inp" />
+        <input id="cfgAnnouncement" type="text" placeholder="نص شريط الإعلان" class="inp" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="cfgHeroTitle" type="text" placeholder="عنوان المتجر" class="inp" />
+          <input id="cfgWhatsapp" type="text" dir="ltr" placeholder="واتساب الطلبات" class="inp text-left" />
+        </div>
+        <textarea id="cfgHeroDesc" rows="2" placeholder="وصف المتجر" class="inp"></textarea>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <input id="cfgBgColor" type="color" class="h-10 w-full rounded-xl bg-panel border border-gold p-1 cursor-pointer" />
+          <input id="cfgCardColor" type="color" class="h-10 w-full rounded-xl bg-panel border border-gold p-1 cursor-pointer" />
+          <input id="cfgGoldColor" type="color" class="h-10 w-full rounded-xl bg-panel border border-gold p-1 cursor-pointer" />
+          <input id="cfgTextColor" type="color" class="h-10 w-full rounded-xl bg-panel border border-gold p-1 cursor-pointer" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input id="cfgBgImage" type="url" dir="ltr" placeholder="رابط صورة خلفية (اختياري)" class="inp text-left sm:col-span-2" />
+          <select id="cfgBgGradient" class="inp">
+            <option value="none">بدون تدرج</option>
+            <option value="radial-gradient(circle at top, rgba(216,181,122,0.18), transparent 60%)">توهج ذهبي</option>
+            <option value="linear-gradient(180deg, rgba(28,4,10,0.45), rgba(28,4,10,0.92))">تدرج برغندي</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input id="cfgDelFee" type="number" min="0" placeholder="رسوم التوصيل" class="inp" />
+          <input id="cfgFreeAbove" type="number" min="0" placeholder="شحن مجاني فوق" class="inp" />
+          <input id="cfgDoc" type="text" dir="ltr" placeholder="وثيقة العمل الحر" class="inp text-left" />
+        </div>
+        <div class="flex gap-2">
+          <button type="submit" class="bg-gold flex-1 py-3 rounded-xl text-sm font-black">حفظ الإعدادات</button>
+          <button id="clearBgBtn" type="button" class="px-4 py-3 rounded-xl bg-surface border border-gold text-xs font-extrabold">إزالة الخلفية</button>
+        </div>
+      </form>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-card border border-gold rounded-3xl p-5 space-y-3">
+          <h3 class="text-base font-black text-gold">الأصناف</h3>
+          <div id="adminCatsEditor" class="space-y-2"></div>
+          <button id="saveCatsBtn" type="button" class="bg-gold w-full py-2.5 rounded-xl text-xs font-black">حفظ الأصناف</button>
+        </div>
+
+        <form id="addProdForm" class="bg-card border border-gold rounded-3xl p-5 space-y-3">
+          <h3 class="text-base font-black text-gold">إضافة منتج</h3>
+          <input id="pName" type="text" placeholder="اسم المنتج" class="inp" required />
+          <select id="pCat" class="inp"></select>
+          <input id="pPrice" type="number" min="1" placeholder="السعر (ر.س)" class="inp" required />
+          <input id="pDesc" type="text" placeholder="وصف مختصر" class="inp" />
+          <button type="submit" class="bg-gold w-full py-2.5 rounded-xl text-xs font-black">إضافة للمتجر</button>
+        </form>
+      </div>
+
+      <div class="bg-card border border-gold rounded-3xl p-5 space-y-3">
+        <h3 class="text-base font-black text-gold">طرق الدفع وحقول السلة</h3>
+        <div id="adminPayMethodsList" class="space-y-2"></div>
+        <div id="adminExtraFieldsList" class="space-y-2"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="newFieldLabel" type="text" placeholder="اسم الخيار" class="inp sm:col-span-2" />
+          <input id="newFieldPrice" type="number" min="0" placeholder="سعر إضافي (0 لنص)" class="inp" />
+        </div>
+        <button id="addFieldBtn" type="button" class="bg-surface border border-gold text-gold w-full py-2.5 rounded-xl text-xs font-black">+ إضافة خيار للسلة</button>
+      </div>
+
+      <div class="bg-card border border-gold rounded-3xl p-5 flex flex-wrap gap-2.5">
+        <button id="exportBackupBtn" type="button" class="bg-gold px-4 py-2.5 rounded-xl text-xs font-black">تصدير نسخة JSON</button>
+        <label class="bg-surface border border-gold px-4 py-2.5 rounded-xl text-xs font-black cursor-pointer">
+          استيراد JSON <input id="importBackupInput" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+      </div>
+    </section>
+  </main>
+
+  <!-- الفوتر الموثق (مكان وثيقة العمل الحر الوحيد) -->
+  <footer class="bg-panel border-t border-gold py-6 px-4 text-center text-xs space-y-2 pb-24">
+    <div id="footerNoteText" class="text-[var(--muted)]">متجر جيباردو • جميع الحقوق محفوظة</div>
+    <div id="footerDocRow" class="inline-flex flex-wrap items-center justify-center gap-2 bg-card border border-gold px-4 py-1.5 rounded-full">
+      <span class="font-bold text-gold">متجر موثق</span>
+      <span>•</span>
+      <span>وثيقة العمل الحر: <strong id="footerDocDisplay" dir="ltr" class="text-gold">FL-724876109</strong></span>
+    </div>
+  </footer>
+
+  <!-- نافذة الفاتورة -->
+  <div id="invoiceModal" class="fixed inset-0 z-[70] hidden flex items-center justify-center p-4 bg-black/75">
+    <div class="max-w-lg w-full bg-card border border-gold rounded-3xl p-5 space-y-4">
+      <div class="flex justify-between items-center border-b border-gold pb-2">
+        <h3 class="font-black text-gold">🧾 فاتورة جيباردو</h3>
+        <button id="closeInvoiceBtn" type="button" class="px-3 py-1 rounded-lg bg-surface border border-gold text-xs font-bold">إغلاق</button>
+      </div>
+      <div id="invoicePrintArea" class="space-y-2 text-xs"></div>
+      <div class="flex flex-wrap gap-2 justify-end">
+        <button id="printInvBtn" type="button" class="px-4 py-2 rounded-xl bg-surface border border-gold text-xs font-bold">طباعة / PDF</button>
+        <button id="copyInvBtn" type="button" class="px-4 py-2 rounded-xl bg-surface border border-gold text-xs font-bold">نسخ</button>
+        <a id="waInvLink" href="#" target="_blank" rel="noopener" class="px-4 py-2 rounded-xl bg-gold text-xs font-black">واتساب</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[85] px-5 py-2.5 rounded-xl bg-panel border border-gold text-xs font-bold opacity-0 pointer-events-none transition-all"></div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+    import { getFirestore, collection, doc, setDoc, getDocs, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCVdFn9LPB0QpwZ7WWjWmey8gVyA0OmPOw",
+      authDomain: "guepardo-store.firebaseapp.com",
+      projectId: "guepardo-store",
+      storageBucket: "guepardo-store.firebasestorage.app",
+      messagingSenderId: "29254110488",
+      appId: "1:29254110488:web:9c4d209231e9306d70226d",
+      measurementId: "G-P5WN61SNE5"
+    };
+    const OWNER_EMAIL = "startsjojo@gmail.com";
+
+    let fbAuth = null, fbDb = null;
+    try {
+      const app = initializeApp(FIREBASE_CONFIG);
+      fbAuth = getAuth(app);
+      fbDb = getFirestore(app);
+    } catch {}
+
+    window.__gpFirebase = {
+      ownerEmail: OWNER_EMAIL,
+      async signIn(email, password) {
+        if (!fbAuth) throw new Error('Auth unavailable');
+        const cred = await signInWithEmailAndPassword(fbAuth, email, password);
+        if ((cred.user?.email || '').toLowerCase() !== OWNER_EMAIL.toLowerCase()) {
+          await signOut(fbAuth);
+          throw new Error('Unauthorized');
+        }
+        return cred.user;
+      },
+      async signOut() { if (fbAuth) await signOut(fbAuth); },
+      onAuthChange(cb) {
+        if (!fbAuth) return;
+        onAuthStateChanged(fbAuth, (user) => cb(!!(user && (user.email || '').toLowerCase() === OWNER_EMAIL.toLowerCase())));
+      },
+      async saveOrder(order) {
+        if (!fbDb) return false;
+        try { await setDoc(doc(fbDb, 'orders', order.id), { ...order, syncedAt: new Date().toISOString() }); return true; } catch { return false; }
+      },
+      async updateOrder(order) {
+        if (!fbDb || !fbAuth?.currentUser) return false;
+        try { await setDoc(doc(fbDb, 'orders', order.id), { ...order, updatedAt: new Date().toISOString() }, { merge: true }); return true; } catch { return false; }
+      },
+      async fetchOrders() {
+        if (!fbDb || !fbAuth?.currentUser) return null;
+        try {
+          const snap = await getDocs(query(collection(fbDb, 'orders'), orderBy('id', 'desc'), limit(100)));
+          return snap.docs.map(d => d.data());
+        } catch { return null; }
+      },
+      async saveAnalytics(ev) {
+        if (!fbDb) return false;
+        try {
+          const id = 'ev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+          await setDoc(doc(fbDb, 'analytics', id), { ...ev, id, createdAt: new Date().toISOString() });
+          return true;
+        } catch { return false; }
+      },
+      async saveSettings(settings) {
+        if (!fbDb || !fbAuth?.currentUser) return false;
+        try { await setDoc(doc(fbDb, 'settings', 'store_config'), { ...settings, updatedAt: new Date().toISOString() }, { merge: true }); return true; } catch { return false; }
+      }
+    };
+  </script>
+
+  <script>
+    (() => {
+      const KEY = 'guepardo_pwa_v1';
+      const OWNER_SESSION_KEY = 'guepardo_owner_session_v1';
+      const DEFAULT_STATE = {
+        activeCat: 'all',
+        appClosed: false,
+        adminPin: '1234',
+        appName: 'GUEPARDO',
+        appSub: 'تطبيق المتجر',
+        maintMessage: 'نقوم حالياً بتحديث المنتجات والطلبات، سنعود قريباً.',
+        theme: { bg: '#2B0710', card: '#3A0A15', gold: '#D8B57A', text: '#FAF6F1', bgImage: '', bgGradient: 'none', logoSrc: 'guepardo-logo_2.png', logoSize: 40 },
+        ui: { showAnnouncement: true, showLogo: true, showHeroBox: true, showFooterDoc: true, heroBadge: 'اختياراتك.. صيدة تستاهل', footerNote: 'متجر جيباردو • جميع الحقوق محفوظة' },
+        announcement: 'تطبيق جيباردو • القهوة • الماتشا • الأدوات • الزينة • الهدايا',
+        heroDesc: 'تطبيق متكامل مع سلة، خيار إهداء برقم جوال المهدى إليه، حساب التوصيل، وفواتير قابلة للطباعة.',
+        whatsapp: '966564862508',
+        freelanceDoc: 'FL-724876109',
+        deliveryFee: 25,
+        freeAbove: 299,
+        payMethods: [
+          { id: 'pm1', label: 'تحويل بنكي IBAN', enabled: true },
+          { id: 'pm2', label: 'مدى / Apple Pay', enabled: true },
+          { id: 'pm3', label: 'الدفع عند الاستلام', enabled: true }
+        ],
+        selectedPayMethod: 'تحويل بنكي IBAN',
+        extraFields: [
+          { id: 'ef1', label: 'تغليف هدية ملكي', price: 15, type: 'checkbox', checked: false, value: '' },
+          { id: 'ef2', label: 'ملاحظة خاصة للسلة/التوصيل', price: 0, type: 'text', checked: false, value: '' }
+        ],
+        categories: [
+          { id: 'coffee', icon: '☕', label: 'القهوة', visible: true },
+          { id: 'matcha', icon: '🍵', label: 'الماتشا', visible: true },
+          { id: 'tools', icon: '⚖️', label: 'الأدوات', visible: true },
+          { id: 'decor', icon: '✨', label: 'الزينة', visible: true },
+          { id: 'gifts', icon: '🎁', label: 'الهدايا', visible: true }
+        ],
+        products: [
+          { id: 'p1', name: 'محصول إثيوبي مختص 250 جم', cat: 'coffee', price: 85, desc: 'إيحاءات التوت والياسمين' },
+          { id: 'p2', name: 'ماتشا أوجي احتفالية 30 جم', cat: 'matcha', price: 118, desc: 'درجة احتفالية بقوام كريمي' },
+          { id: 'p3', name: 'طقم تقطير V60 زجاجي', cat: 'tools', price: 145, desc: 'قمع وسيرفر لتحضير دقيق' },
+          { id: 'p4', name: 'صينية ضيافة برغندي وذهبي', cat: 'decor', price: 129, desc: 'لمسة فاخرة لركن القهوة' },
+          { id: 'p5', name: 'بوكس جيباردو الملكي للإهداء', cat: 'gifts', price: 210, desc: 'تغليف فاخر مع بطاقة إهداء' }
+        ],
+        cart: [],
+        orders: [],
+        stats: { visits: 0, sessions: 0, clicks: 0, logs: [] }
+      };
+
+      let state = loadState();
+      let deferredInstallPrompt = null;
+      let adminUnlocked = false;
+      let pendingAdminTarget = 'tabAdmin';
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(KEY);
+          if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+          const parsed = JSON.parse(raw);
+          const mergedTheme = { ...DEFAULT_STATE.theme, ...(parsed.theme || {}) };
+          mergedTheme.bgImage = '';
+          mergedTheme.bgGradient = 'none';
+          return {
+            ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+            ...parsed,
+            theme: mergedTheme,
+            orders: [],
+            stats: { visits: 0, sessions: 0, clicks: 0, logs: [] },
+            payMethods: Array.isArray(parsed.payMethods) && parsed.payMethods.length ? parsed.payMethods : JSON.parse(JSON.stringify(DEFAULT_STATE.payMethods)),
+            extraFields: Array.isArray(parsed.extraFields) ? parsed.extraFields : JSON.parse(JSON.stringify(DEFAULT_STATE.extraFields)),
+            categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : JSON.parse(JSON.stringify(DEFAULT_STATE.categories)),
+            products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : JSON.parse(JSON.stringify(DEFAULT_STATE.products))
+          };
+        } catch { return JSON.parse(JSON.stringify(DEFAULT_STATE)); }
+      }
+
+      function save() {
+        try {
+          const safeState = {
+            ...state,
+            orders: adminUnlocked ? state.orders : [],
+            stats: adminUnlocked ? state.stats : { visits: 0, sessions: 0, clicks: 0, logs: [] }
+          };
+          localStorage.setItem(KEY, JSON.stringify(safeState));
+        } catch {}
+      }
+
+      function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} }
+
+      function toast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('opacity-0', 'pointer-events-none');
+        clearTimeout(window.__gpToast);
+        window.__gpToast = setTimeout(() => el.classList.add('opacity-0', 'pointer-events-none'), 2400);
+      }
+
+      function syncOwnerNav() {
+        const isOwner = !!adminUnlocked;
+        document.getElementById('ordersNavBtn').classList.toggle('hidden', !isOwner);
+        document.getElementById('adminNavBtn').classList.toggle('hidden', !isOwner);
+        document.getElementById('bottomNavGrid').className = isOwner
+          ? 'max-w-xl mx-auto grid grid-cols-4 text-[11px] font-extrabold'
+          : 'max-w-xl mx-auto grid grid-cols-2 text-[11px] font-extrabold';
+        if (!isOwner) {
+          const activeTab = document.querySelector('.app-tab:not(.hidden)');
+          if (activeTab && (activeTab.id === 'tabOrders' || activeTab.id === 'tabAdmin')) {
+            switchTab('tabStore');
+          }
+        }
+      }
+
+      function switchTab(tabId) {
+        if ((tabId === 'tabAdmin' || tabId === 'tabOrders') && !adminUnlocked) {
+          pendingAdminTarget = tabId;
+          openPinModal();
+          return;
+        }
+        document.querySelectorAll('.app-tab').forEach(sec => sec.classList.toggle('hidden', sec.id !== tabId));
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          const active = btn.dataset.tab === tabId;
+          const isOwnerBtn = btn.id === 'ordersNavBtn' || btn.id === 'adminNavBtn';
+          const hiddenCls = (isOwnerBtn && !adminUnlocked) ? ' hidden' : '';
+          btn.className = (active
+            ? 'nav-tab py-3 flex flex-col items-center gap-1 bg-gold'
+            : 'nav-tab py-3 flex flex-col items-center gap-1 text-[var(--muted)]') + hiddenCls;
+        });
+        if (tabId === 'tabCart') renderCart();
+        if (tabId === 'tabOrders' && adminUnlocked) renderOrders();
+        if (tabId === 'tabAdmin' && adminUnlocked) renderAdmin();
+      }
+
+      function switchTab(tabId) {
+        if ((tabId === 'tabAdmin' || tabId === 'tabOrders') && !adminUnlocked) {
+          pendingAdminTarget = tabId;
+          openPinModal();
+          return;
+        }
+        document.querySelectorAll('.app-tab').forEach(sec => sec.classList.toggle('hidden', sec.id !== tabId));
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          const active = btn.dataset.tab === tabId;
+          const isOwnerBtn = btn.id === 'ordersNavBtn' || btn.id === 'adminNavBtn';
+          const hiddenCls = (isOwnerBtn && !adminUnlocked) ? ' hidden' : '';
+          btn.className = (active
+            ? 'nav-tab py-3 flex flex-col items-center gap-1 bg-gold'
+            : 'nav-tab py-3 flex flex-col items-center gap-1 text-[var(--muted)]') + hiddenCls;
+        });
+        if (tabId === 'tabCart') renderCart();
+        if (tabId === 'tabOrders') renderOrders();
+        if (tabId === 'tabAdmin') renderAdmin();
+      }
+
+      function openPinModal() {
+        document.getElementById('adminEmailInput').value = window.__gpFirebase?.ownerEmail || 'startsjojo@gmail.com';
+        document.getElementById('adminPinInput').value = '';
+        document.getElementById('adminPinError').classList.add('hidden');
+        document.getElementById('adminPinModal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('adminPinInput').focus(), 80);
+      }
+
+      document.getElementById('cancelPinBtn').addEventListener('click', () => {
+        document.getElementById('adminPinModal').classList.add('hidden');
+      });
+
+      document.getElementById('adminPinForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('adminEmailInput').value.trim();
+        const pass = document.getElementById('adminPinInput').value.trim();
+        let ok = false;
+        try {
+          if (window.__gpFirebase?.signIn && pass) {
+            await window.__gpFirebase.signIn(email, pass);
+            ok = true;
+          }
+        } catch {}
+        if (!ok) {
+          document.getElementById('adminPinError').classList.remove('hidden');
+          return;
+        }
+        adminUnlocked = true;
+        localStorage.removeItem(OWNER_SESSION_KEY);
+        syncOwnerNav();
+        document.getElementById('adminPinModal').classList.add('hidden');
+        document.getElementById('maintenanceOverlay').classList.add('hidden');
+        try {
+          const cloudOrders = await window.__gpFirebase?.fetchOrders();
+          if (Array.isArray(cloudOrders)) { state.orders = cloudOrders; save(); }
+        } catch {}
+        switchTab(pendingAdminTarget || 'tabAdmin');
+        toast('تم فتح لوحة التحكم');
+      });
+
+      document.getElementById('lockAdminBtn').addEventListener('click', async () => {
+        adminUnlocked = false;
+        state.orders = [];
+        state.stats = { visits: 0, sessions: 0, clicks: 0, logs: [] };
+        localStorage.removeItem(OWNER_SESSION_KEY);
+        try { await window.__gpFirebase?.signOut(); } catch {}
+        syncOwnerNav();
+        applyAppThemeAndLock();
+        switchTab('tabStore');
+        toast('تم إخفاء التحكم عن الزوار');
+      });
+
+      if (window.__gpFirebase?.onAuthChange) {
+        window.__gpFirebase.onAuthChange(async (isOwner) => {
+          adminUnlocked = !!isOwner;
+          if (isOwner) {
+            syncOwnerNav();
+            applyAppThemeAndLock();
+            const cloudOrders = await window.__gpFirebase.fetchOrders();
+            if (Array.isArray(cloudOrders)) { state.orders = cloudOrders; save(); renderOrders(); }
+          } else {
+            state.orders = [];
+            state.stats = { visits: 0, sessions: 0, clicks: 0, logs: [] };
+            syncOwnerNav();
+            applyAppThemeAndLock();
+          }
+        });
+      }
+
+      let ownerTapCount = 0, ownerTapTimer = null;
+      document.getElementById('secretOwnerTrigger').addEventListener('click', () => {
+        ownerTapCount += 1;
+        clearTimeout(ownerTapTimer);
+        ownerTapTimer = setTimeout(() => { ownerTapCount = 0; }, 1400);
+        if (ownerTapCount >= 5) {
+          ownerTapCount = 0;
+          if (adminUnlocked) switchTab('tabAdmin');
+          else { pendingAdminTarget = 'tabAdmin'; openPinModal(); }
+        }
+      });
+
+      if (window.location.hash === '#owner') {
+        if (adminUnlocked) switchTab('tabAdmin');
+        else { pendingAdminTarget = 'tabAdmin'; openPinModal(); }
+      }
+
+      document.querySelectorAll('.nav-tab').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+      document.getElementById('topCartBtn').addEventListener('click', () => switchTab('tabCart'));
+
+      function track(type, detail) {
+        if (type === 'visit') state.stats.visits += 1;
+        if (type === 'session') state.stats.sessions += 1;
+        if (type === 'click') state.stats.clicks += 1;
+        const ev = { type, detail, at: new Date().toLocaleTimeString('ar-SA') };
+        state.stats.logs.unshift(ev);
+        state.stats.logs = state.stats.logs.slice(0, 40);
+        save();
+        if (window.__gpFirebase?.saveAnalytics) window.__gpFirebase.saveAnalytics(ev);
+      }
+
+      function applyAppThemeAndLock() {
+        const t = state.theme || DEFAULT_STATE.theme;
+        document.documentElement.style.setProperty('--bg', t.bg);
+        document.documentElement.style.setProperty('--card', t.card);
+        document.documentElement.style.setProperty('--gold', t.gold);
+        document.documentElement.style.setProperty('--text', t.text);
+        document.title = `${state.appName || 'GUEPARDO'} | تطبيق المتجر`;
+
+        const logoContainer = document.getElementById('logoContainer');
+        const logoImg = document.getElementById('logoImg');
+        const logoFallback = document.getElementById('logoFallback');
+        const size = Number(t.logoSize || 40);
+        if (logoContainer) {
+          logoContainer.style.width = `${size}px`;
+          logoContainer.style.height = `${size}px`;
+        }
+        if (logoImg && logoFallback) {
+          logoImg.onload = () => {
+            logoImg.classList.remove('hidden');
+            logoFallback.classList.add('hidden');
+          };
+          logoImg.onerror = () => {
+            logoImg.classList.add('hidden');
+            logoFallback.classList.remove('hidden');
+          };
+          if (t.logoSrc) {
+            logoImg.src = t.logoSrc;
+            logoImg.classList.remove('hidden');
+            logoFallback.classList.add('hidden');
+          } else {
+            logoImg.classList.add('hidden');
+            logoFallback.classList.remove('hidden');
+          }
+        }
+
+        const bgLayer = document.getElementById('appBgLayer');
+        const layers = [];
+        if (t.bgGradient && t.bgGradient !== 'none') layers.push(t.bgGradient);
+        if (t.bgImage) layers.push(`url("${t.bgImage}")`);
+        if (layers.length) {
+          bgLayer.style.backgroundImage = layers.join(', ');
+          bgLayer.style.opacity = t.bgImage ? '0.32' : '1';
+        } else { bgLayer.style.backgroundImage = 'none'; bgLayer.style.opacity = '0'; }
+
+        document.getElementById('announcementBar').textContent = state.announcement || DEFAULT_STATE.announcement;
+        const ui = { ...DEFAULT_STATE.ui, ...(state.ui || {}) };
+        document.getElementById('announcementBar').classList.toggle('hidden', !ui.showAnnouncement);
+        const logoBox = document.getElementById('logoContainer');
+        if (logoBox) logoBox.classList.toggle('hidden', !ui.showLogo);
+        const heroBadgeEl = document.getElementById('heroBadge');
+        if (heroBadgeEl) heroBadgeEl.textContent = ui.heroBadge || DEFAULT_STATE.ui.heroBadge;
+        const footerNoteEl = document.getElementById('footerNoteText');
+        if (footerNoteEl) footerNoteEl.textContent = ui.footerNote || DEFAULT_STATE.ui.footerNote;
+        const footerDocRow = document.getElementById('footerDocRow');
+        if (footerDocRow) footerDocRow.classList.toggle('hidden', !ui.showFooterDoc);
+        const footerDocDisp = document.getElementById('footerDocDisplay');
+        if (footerDocDisp) footerDocDisp.textContent = state.freelanceDoc || 'FL-724876109';
+        const heroWaEl = document.getElementById('heroWaDisplay');
+        if (heroWaEl && heroWaEl.parentElement?.parentElement) {
+          heroWaEl.parentElement.parentElement.classList.toggle('hidden', !ui.showHeroBox);
+        }
+
+        document.getElementById('heroTitle').textContent = state.heroTitle || DEFAULT_STATE.heroTitle;
+        document.getElementById('heroDesc').textContent = state.heroDesc || DEFAULT_STATE.heroDesc;
+        const wa = (state.whatsapp || '966564862508').replace(/\D/g, '');
+        document.getElementById('heroWaDisplay').textContent = wa.startsWith('966') ? '0' + wa.slice(3) : wa;
+        document.getElementById('appBrandName').textContent = state.appName || 'GUEPARDO';
+        document.getElementById('appBrandSub').textContent = state.appSub || 'تطبيق المتجر';
+        document.getElementById('maintMessage').textContent = state.maintMessage || DEFAULT_STATE.maintMessage;
+        document.getElementById('maintWaBtn').href = `https://wa.me/${wa}`;
+
+        const isClosed = !!state.appClosed;
+        document.getElementById('closedPill').classList.toggle('hidden', !isClosed);
+        document.getElementById('maintenanceOverlay').classList.toggle('hidden', !isClosed || adminUnlocked);
+      }
+
+      function renderStore() {
+        const visibleCats = state.categories.filter(c => c.visible);
+        document.getElementById('categoryTabs').innerHTML = [
+          `<button type="button" data-cat="all" class="px-4 py-2 rounded-xl text-xs font-extrabold border ${state.activeCat === 'all' ? 'bg-gold border-[#D8B57A]' : 'bg-card border-gold'}">الكل</button>`,
+          ...visibleCats.map(c => `<button type="button" data-cat="${c.id}" class="px-4 py-2 rounded-xl text-xs font-extrabold border ${state.activeCat === c.id ? 'bg-gold border-[#D8B57A]' : 'bg-card border-gold'}">${c.icon} ${c.label}</button>`)
+        ].join('');
+        document.querySelectorAll('#categoryTabs [data-cat]').forEach(btn => {
+          btn.addEventListener('click', () => { state.activeCat = btn.dataset.cat; save(); renderStore(); });
+        });
+
+        const list = state.activeCat === 'all' ? state.products : state.products.filter(p => p.cat === state.activeCat);
+        const grid = document.getElementById('productsGrid');
+        grid.innerHTML = list.length ? list.map(p => {
+          const cat = state.categories.find(c => c.id === p.cat);
+          return `
+            <article class="bg-card border border-gold rounded-3xl p-5 flex flex-col justify-between gap-4">
+              <div class="space-y-1.5">
+                <div class="text-xs font-bold text-gold">${cat ? `${cat.icon} ${cat.label}` : 'منتج'}</div>
+                <h3 class="text-base font-black">${p.name}</h3>
+                <p class="text-xs text-[var(--muted)]">${p.desc || ''}</p>
+              </div>
+              <div class="flex items-center justify-between pt-3 border-t border-gold">
+                <span class="font-black text-gold text-base">${Number(p.price)} ر.س</span>
+                <button type="button" data-add="${p.id}" class="bg-gold px-4 py-2 rounded-xl text-xs font-black">أضف للسلة</button>
+              </div>
+            </article>
+          `;
+        }).join('') : `<div class="col-span-full text-center py-10 bg-card border border-gold rounded-2xl text-xs text-[var(--muted)]">لا توجد منتجات في هذا الصنف.</div>`;
+
+        grid.querySelectorAll('[data-add]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const p = state.products.find(x => x.id === btn.dataset.add);
+            if (!p) return;
+            const ex = state.cart.find(i => i.id === p.id);
+            if (ex) ex.qty += 1;
+            else state.cart.push({ id: p.id, name: p.name, price: Number(p.price) || 0, qty: 1 });
+            track('click', `إضافة ${p.name}`);
+            save();
+            renderCart();
+            toast(`تمت إضافة "${p.name}"`);
+          });
+        });
+      }
+
+      function renderCartExtras() {
+        const payBox = document.getElementById('cartPayMethods');
+        const activeMethods = state.payMethods.filter(m => m.enabled);
+        if (!activeMethods.some(m => m.label === state.selectedPayMethod)) state.selectedPayMethod = activeMethods[0]?.label || 'تحويل بنكي IBAN';
+        payBox.innerHTML = activeMethods.map(m => `
+          <label class="flex items-center gap-2 bg-surface border border-gold rounded-xl p-2.5 cursor-pointer">
+            <input type="radio" name="payOpt" value="${m.label}" ${state.selectedPayMethod === m.label ? 'checked' : ''} class="accent-[#D8B57A]" />
+            <span>${m.label}</span>
+          </label>
+        `).join('');
+        payBox.querySelectorAll('input[name="payOpt"]').forEach(r => r.addEventListener('change', () => { state.selectedPayMethod = r.value; save(); }));
+
+        const extraBox = document.getElementById('cartExtraFields');
+        extraBox.innerHTML = state.extraFields.map(f => f.type === 'checkbox'
+          ? `<label class="flex items-center justify-between gap-2 bg-surface border border-gold rounded-xl p-2.5 text-xs font-bold cursor-pointer"><span class="flex items-center gap-2"><input type="checkbox" data-ef-chk="${f.id}" ${f.checked ? 'checked' : ''} class="accent-[#D8B57A]" /><span>${f.label}</span></span><span class="text-gold">${f.price ? `+${f.price} ر.س` : 'مجاني'}</span></label>`
+          : `<input type="text" data-ef-txt="${f.id}" value="${f.value || ''}" placeholder="${f.label}" class="inp" />`
+        ).join('');
+        extraBox.querySelectorAll('[data-ef-chk]').forEach(chk => chk.addEventListener('change', () => { const f = state.extraFields.find(x => x.id === chk.dataset.efChk); if (f) { f.checked = chk.checked; save(); renderCart(); } }));
+        extraBox.querySelectorAll('[data-ef-txt]').forEach(inp => inp.addEventListener('input', () => { const f = state.extraFields.find(x => x.id === inp.dataset.efTxt); if (f) { f.value = inp.value; save(); } }));
+      }
+
+      function renderCart() {
+        const count = state.cart.reduce((s, i) => s + i.qty, 0);
+        document.getElementById('headerCartCount').textContent = count;
+        document.getElementById('navCartCount').textContent = count;
+
+        const box = document.getElementById('cartItemsList');
+        box.innerHTML = state.cart.length ? state.cart.map(i => `
+          <div class="flex items-center justify-between gap-3 bg-surface border border-gold rounded-2xl p-3 text-xs">
+            <div><div class="font-black">${i.name}</div><div class="text-gold font-bold">${i.price} ر.س × ${i.qty}</div></div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-q="${i.id}:-1" class="w-7 h-7 rounded-lg bg-card border border-gold font-black">-</button>
+              <button type="button" data-q="${i.id}:1" class="w-7 h-7 rounded-lg bg-card border border-gold font-black">+</button>
+            </div>
+          </div>
+        `).join('') : `<div class="text-center py-8 text-xs text-[var(--muted)]">السلة فارغة حالياً.</div>`;
+
+        box.querySelectorAll('[data-q]').forEach(btn => btn.addEventListener('click', () => {
+          const [id, d] = btn.dataset.q.split(':');
+          const it = state.cart.find(x => x.id === id);
+          if (!it) return;
+          it.qty += Number(d);
+          if (it.qty <= 0) state.cart = state.cart.filter(x => x.id !== id);
+          save(); renderCart();
+        }));
+
+        const subBase = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
+        const extrasCost = subBase === 0 ? 0 : state.extraFields.reduce((s, f) => s + (f.type === 'checkbox' && f.checked ? Number(f.price || 0) : 0), 0);
+        const del = subBase === 0 ? 0 : (subBase >= Number(state.freeAbove || 299) ? 0 : Number(state.deliveryFee || 25));
+        document.getElementById('sumSub').textContent = `${subBase + extrasCost} ر.س`;
+        document.getElementById('sumDel').textContent = subBase === 0 ? '0 ر.س' : (del === 0 ? 'مجاني' : `${del} ر.س`);
+        document.getElementById('sumTot').textContent = `${subBase + extrasCost + del} ر.س`;
+        renderCartExtras();
+      }
+
+      document.getElementById('clearCartBtn').addEventListener('click', () => { state.cart = []; save(); renderCart(); });
+      document.getElementById('giftToggle').addEventListener('change', (e) => document.getElementById('giftBox').classList.toggle('hidden', !e.target.checked));
+
+      function buildInvoiceText(o) {
+        const lines = [
+          `فاتورة تطبيق ${state.appName} (Guepardo)`,
+          `رقم الفاتورة: ${o.id}`,
+          `التاريخ: ${o.createdAt}`,
+          `العميل: ${o.custName} ${o.custPhone ? '(' + o.custPhone + ')' : ''}`,
+          `التوصيل: ${o.custCity || '—'} ${o.custAddress ? '- ' + o.custAddress : ''} (${o.del === 0 ? 'مجاني' : o.del + ' ر.س'})`
+        ];
+        if (o.gift.enabled) {
+          lines.push(`هدية إلى: ${o.gift.name || '—'} | جوال: ${o.gift.phone || '—'}`);
+          if (o.gift.msg) lines.push(`عبارة الإهداء: ${o.gift.msg}`);
+        }
+        if (o.extras?.length) o.extras.forEach(ex => lines.push(`• إضافة: ${ex}`));
+        o.items.forEach(i => lines.push(`• ${i.name} × ${i.qty} = ${i.price * i.qty} ر.س`));
+        lines.push(`الإجمالي: ${o.total} ر.س | الدفع: ${o.pay}`);
+        return lines.join('\n');
+      }
+
+      function openInvoice(id) {
+        const o = state.orders.find(x => x.id === id);
+        if (!o) return;
+        const area = document.getElementById('invoicePrintArea');
+        area.innerHTML = `
+          <div class="flex justify-between border-b border-gold pb-2"><strong class="text-gold">${o.id}</strong><span>${o.createdAt}</span></div>
+          <div>العميل: <strong>${o.custName}</strong> ${o.custPhone ? `(<span dir="ltr">${o.custPhone}</span>)` : ''}</div>
+          <div>التوصيل: <strong>${o.custCity || '—'}</strong> ${o.custAddress ? `— ${o.custAddress}` : ''} (${o.del === 0 ? 'مجاني' : `${o.del} ر.س`})</div>
+          ${o.gift.enabled ? `<div class="bg-surface border border-gold rounded-xl p-2.5">🎁 هدية إلى: <strong>${o.gift.name || '—'}</strong> • <span dir="ltr">${o.gift.phone || '—'}</span> ${o.gift.msg ? `— "${o.gift.msg}"` : ''}</div>` : ''}
+          <div class="border-t border-gold pt-2 space-y-1">${o.items.map(i => `<div class="flex justify-between"><span>${i.name} × ${i.qty}</span><span>${i.price * i.qty} ر.س</span></div>`).join('')}</div>
+          <div class="border-t border-gold pt-2 flex justify-between font-black text-gold text-sm"><span>الإجمالي (${o.pay})</span><span>${o.total} ر.س</span></div>
+        `;
+        const text = buildInvoiceText(o);
+        area.dataset.rawText = text;
+        const wa = (state.whatsapp || '966564862508').replace(/\D/g, '');
+        document.getElementById('waInvLink').href = `https://wa.me/${wa}?text=${encodeURIComponent(text)}`;
+        document.getElementById('invoiceModal').classList.remove('hidden');
+      }
+
+      document.getElementById('closeInvoiceBtn').addEventListener('click', () => document.getElementById('invoiceModal').classList.add('hidden'));
+      document.getElementById('printInvBtn').addEventListener('click', () => window.print());
+      document.getElementById('copyInvBtn').addEventListener('click', () => {
+        const ta = document.createElement('textarea');
+        ta.value = document.getElementById('invoicePrintArea').dataset.rawText || '';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch {}
+        document.body.removeChild(ta);
+        toast('تم نسخ الفاتورة');
+      });
+
+      document.getElementById('submitOrderBtn').addEventListener('click', () => {
+        if (!state.cart.length) return toast('السلة فارغة');
+        const subBase = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
+        const extrasSelected = state.extraFields.filter(f => f.type === 'checkbox' && f.checked);
+        const extrasCost = extrasSelected.reduce((s, f) => s + Number(f.price || 0), 0);
+        const sub = subBase + extrasCost;
+        const del = subBase >= Number(state.freeAbove || 299) ? 0 : Number(state.deliveryFee || 25);
+        const ord = {
+          id: 'INV-' + String(Date.now()).slice(-6),
+          custName: document.getElementById('custName').value.trim() || 'عميل',
+          custPhone: document.getElementById('custPhone').value.trim(),
+          custCity: document.getElementById('custCity').value.trim(),
+          custAddress: document.getElementById('custAddress').value.trim(),
+          gift: {
+            enabled: document.getElementById('giftToggle').checked,
+            name: document.getElementById('giftName').value.trim(),
+            phone: document.getElementById('giftPhone').value.trim(),
+            msg: document.getElementById('giftMsg').value.trim()
+          },
+          extras: [
+            ...extrasSelected.map(f => `${f.label} (+${f.price} ر.س)`),
+            ...state.extraFields.filter(f => f.type === 'text' && (f.value || '').trim()).map(f => `${f.label}: ${f.value.trim()}`)
+          ],
+          pay: document.querySelector('input[name="payOpt"]:checked')?.value || state.selectedPayMethod || 'تحويل بنكي IBAN',
+          items: JSON.parse(JSON.stringify(state.cart)),
+          sub, del, total: sub + del,
+          status: 'new', cancelReason: '',
+          createdAt: new Date().toLocaleString('ar-SA')
+        };
+        state.orders.unshift(ord);
+        save();
+        if (window.__gpFirebase?.saveOrder) window.__gpFirebase.saveOrder(ord);
+        openInvoice(ord.id);
+        const wa = (state.whatsapp || '966564862508').replace(/\D/g, '');
+        window.open(`https://wa.me/${wa}?text=${encodeURIComponent(buildInvoiceText(ord))}`, '_blank');
+      });
+
+      function renderOrders() {
+        const q = (document.getElementById('ordSearch').value || '').trim().toLowerCase();
+        const f = document.getElementById('ordFilter').value;
+        document.getElementById('ordTotalCount').textContent = state.orders.length;
+        document.getElementById('ordActiveRev').textContent = `${state.orders.filter(o => o.status !== 'cancelled').reduce((s, o) => s + o.total, 0)} ر.س`;
+        document.getElementById('ordDoneCount').textContent = state.orders.filter(o => o.status === 'completed').length;
+        document.getElementById('ordCancelCount').textContent = state.orders.filter(o => o.status === 'cancelled').length;
+
+        const map = { new: ['جديد', 'st-new'], preparing: ['قيد التجهيز', 'st-prep'], completed: ['مكتمل', 'st-done'], cancelled: ['ملغي', 'st-cancel'] };
+        const rows = state.orders.filter(o => (f === 'all' || o.status === f) && (!q || `${o.id} ${o.custName} ${o.gift?.phone || ''} ${o.cancelReason || ''}`.toLowerCase().includes(q)));
+        document.getElementById('ordersList').innerHTML = rows.length ? rows.map(o => {
+          const [lbl, cls] = map[o.status] || ['جديد', 'st-new'];
+          return `
+            <div class="bg-card border border-gold rounded-2xl p-4 space-y-2 text-xs">
+              <div class="flex justify-between items-center"><div><strong class="text-gold">${o.id}</strong> • ${o.custName} (${o.custCity || '—'})</div><span class="badge ${cls}">${lbl}</span></div>
+              ${o.gift?.enabled ? `<div class="text-gold">🎁 هدية: ${o.gift.name || '—'} — <span dir="ltr">${o.gift.phone || '—'}</span></div>` : ''}
+              <div class="font-bold">${o.total} ر.س • ${o.pay}</div>
+              <div class="flex flex-wrap gap-1.5 pt-1">
+                <button type="button" data-inv="${o.id}" class="px-2.5 py-1 rounded bg-gold font-black">فاتورة</button>
+                <button type="button" data-st="${o.id}:preparing" class="px-2.5 py-1 rounded bg-surface border border-gold">تجهيز</button>
+                <button type="button" data-st="${o.id}:completed" class="px-2.5 py-1 rounded bg-surface border border-gold">مكتمل</button>
+                <button type="button" data-can="${o.id}" class="px-2.5 py-1 rounded border border-red-400/50 text-red-300">إلغاء</button>
+              </div>
+            </div>
+          `;
+        }).join('') : `<div class="text-center py-8 text-xs text-[var(--muted)]">لا توجد طلبات.</div>`;
+
+        document.querySelectorAll('[data-inv]').forEach(b => b.addEventListener('click', () => openInvoice(b.dataset.inv)));
+        document.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => {
+          const [id, st] = b.dataset.st.split(':');
+          const o = state.orders.find(x => x.id === id);
+          if (o) { o.status = st; save(); renderOrders(); if (window.__gpFirebase?.updateOrder) window.__gpFirebase.updateOrder(o); }
+        }));
+        document.querySelectorAll('[data-can]').forEach(b => b.addEventListener('click', () => {
+          const o = state.orders.find(x => x.id === b.dataset.can);
+          if (!o) return;
+          o.status = 'cancelled'; o.cancelReason = 'أُلغي من لوحة التحكم';
+          save(); renderOrders(); if (window.__gpFirebase?.updateOrder) window.__gpFirebase.updateOrder(o);
+          toast('تم تسجيل الإلغاء');
+        }));
+      }
+
+      document.getElementById('ordSearch').addEventListener('input', renderOrders);
+      document.getElementById('ordFilter').addEventListener('change', renderOrders);
+
+      function renderAdmin() {
+        const v = state.stats.visits || 0, s = state.stats.sessions || 0, c = state.stats.clicks || 0;
+        const activeOrders = state.orders.filter(o => o.status !== 'cancelled').length;
+        document.getElementById('stVisits').textContent = v;
+        document.getElementById('stSessions').textContent = s;
+        document.getElementById('stClicks').textContent = c;
+        document.getElementById('stCtr').textContent = v ? (c / v).toFixed(2) : '0.00';
+        document.getElementById('stConv').textContent = v ? `${((activeOrders / v) * 100).toFixed(1)}%` : '0%';
+        document.getElementById('visitorLogs').innerHTML = (state.stats.logs || []).slice(0, 12).map(l => `<div class="flex justify-between bg-surface border border-gold rounded-lg px-2.5 py-1.5"><span>${l.detail}</span><span class="text-[var(--muted)]">${l.at}</span></div>`).join('') || `<div class="text-[var(--muted)]">لا توجد سجلات.</div>`;
+
+        document.getElementById('cfgClosed').checked = !!state.appClosed;
+        document.getElementById('cfgAppName').value = state.appName || 'GUEPARDO';
+        document.getElementById('cfgAppSub').value = state.appSub || '';
+        document.getElementById('cfgAdminPin').value = state.adminPin || '1234';
+        document.getElementById('cfgMaintMsg').value = state.maintMessage || '';
+        document.getElementById('cfgAnnouncement').value = state.announcement;
+        document.getElementById('cfgHeroTitle').value = state.heroTitle;
+        document.getElementById('cfgWhatsapp').value = state.whatsapp;
+        document.getElementById('cfgHeroDesc').value = state.heroDesc;
+        document.getElementById('cfgBgColor').value = state.theme.bg;
+        document.getElementById('cfgCardColor').value = state.theme.card;
+        document.getElementById('cfgGoldColor').value = state.theme.gold;
+        document.getElementById('cfgTextColor').value = state.theme.text;
+        document.getElementById('cfgLogoSize').value = state.theme.logoSize || 40;
+        const ui = { ...DEFAULT_STATE.ui, ...(state.ui || {}) };
+        document.getElementById('cfgShowAnnouncement').checked = !!ui.showAnnouncement;
+        document.getElementById('cfgShowLogo').checked = !!ui.showLogo;
+        document.getElementById('cfgShowHeroBox').checked = !!ui.showHeroBox;
+        document.getElementById('cfgShowFooterDoc').checked = !!ui.showFooterDoc;
+        document.getElementById('cfgHeroBadge').value = ui.heroBadge || '';
+        document.getElementById('cfgFooterNote').value = ui.footerNote || '';
+        document.getElementById('cfgBgImage').value = state.theme.bgImage || '';
+        document.getElementById('cfgBgGradient').value = state.theme.bgGradient || 'none';
+        document.getElementById('cfgDelFee').value = state.deliveryFee;
+        document.getElementById('cfgFreeAbove').value = state.freeAbove;
+        document.getElementById('cfgDoc').value = state.freelanceDoc;
+
+        document.getElementById('adminCatsEditor').innerHTML = state.categories.map(cat => `
+          <div class="bg-surface border border-gold rounded-xl p-3 space-y-2 text-xs" data-cat-edit="${cat.id}">
+            <div class="flex items-center justify-between"><span class="font-bold text-gold">${cat.icon} ${cat.label}</span><label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" class="cat-vis accent-[#D8B57A]" ${cat.visible ? 'checked' : ''} /> إظهار</label></div>
+            <div class="flex gap-2"><input type="text" class="inp cat-ico w-16 text-center" value="${cat.icon}" /><input type="text" class="inp cat-lbl flex-1" value="${cat.label}" /></div>
+          </div>
+        `).join('');
+        document.getElementById('pCat').innerHTML = state.categories.map(cat => `<option value="${cat.id}">${cat.icon} ${cat.label}</option>`).join('');
+
+        document.getElementById('adminPayMethodsList').innerHTML = state.payMethods.map(m => `
+          <div class="flex items-center justify-between gap-2 bg-surface border border-gold rounded-xl px-3 py-2 text-xs">
+            <label class="flex items-center gap-2 font-bold cursor-pointer"><input type="checkbox" data-pm-toggle="${m.id}" ${m.enabled ? 'checked' : ''} class="accent-[#D8B57A]" /><span>${m.label}</span></label>
+            <button type="button" data-pm-del="${m.id}" class="text-red-300 font-bold">حذف</button>
+          </div>
+        `).join('');
+        document.querySelectorAll('[data-pm-toggle]').forEach(chk => chk.addEventListener('change', () => { const m = state.payMethods.find(x => x.id === chk.dataset.pmToggle); if (m) { m.enabled = chk.checked; save(); renderCart(); } }));
+        document.querySelectorAll('[data-pm-del]').forEach(btn => btn.addEventListener('click', () => { state.payMethods = state.payMethods.filter(x => x.id !== btn.dataset.pmDel); save(); renderAdmin(); renderCart(); }));
+
+        document.getElementById('adminExtraFieldsList').innerHTML = state.extraFields.map(f => `
+          <div class="flex items-center justify-between gap-2 bg-surface border border-gold rounded-xl px-3 py-2 text-xs">
+            <div><strong>${f.label}</strong> <span class="text-[var(--muted)]">(${f.type === 'checkbox' ? `+${f.price} ر.س` : 'حقل نصي'})</span></div>
+            <button type="button" data-ef-del="${f.id}" class="text-red-300 font-bold">حذف</button>
+          </div>
+        `).join('');
+        document.querySelectorAll('[data-ef-del]').forEach(btn => btn.addEventListener('click', () => { state.extraFields = state.extraFields.filter(x => x.id !== btn.dataset.efDel); save(); renderAdmin(); renderCart(); }));
+      }
+
+      document.getElementById('saveCatsBtn').addEventListener('click', () => {
+        document.querySelectorAll('[data-cat-edit]').forEach(row => {
+          const cat = state.categories.find(c => c.id === row.dataset.catEdit);
+          if (!cat) return;
+          cat.icon = row.querySelector('.cat-ico').value.trim() || cat.icon;
+          cat.label = row.querySelector('.cat-lbl').value.trim() || cat.label;
+          cat.visible = row.querySelector('.cat-vis').checked;
+        });
+        save(); renderStore(); renderAdmin(); toast('تم حفظ الأصناف');
+      });
+
+      document.getElementById('adminConfigForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.appClosed = document.getElementById('cfgClosed').checked;
+        state.appName = document.getElementById('cfgAppName').value.trim() || 'GUEPARDO';
+        state.appSub = document.getElementById('cfgAppSub').value.trim();
+        state.adminPin = document.getElementById('cfgAdminPin').value.trim() || '1234';
+        state.maintMessage = document.getElementById('cfgMaintMsg').value.trim() || DEFAULT_STATE.maintMessage;
+        state.announcement = document.getElementById('cfgAnnouncement').value.trim();
+        state.heroTitle = document.getElementById('cfgHeroTitle').value.trim();
+        state.whatsapp = document.getElementById('cfgWhatsapp').value.trim() || '966564862508';
+        state.heroDesc = document.getElementById('cfgHeroDesc').value.trim();
+        state.theme = {
+          bg: document.getElementById('cfgBgColor').value, card: document.getElementById('cfgCardColor').value,
+          gold: document.getElementById('cfgGoldColor').value, text: document.getElementById('cfgTextColor').value,
+          bgImage: document.getElementById('cfgBgImage').value.trim(), bgGradient: document.getElementById('cfgBgGradient').value,
+          logoSrc: state.theme.logoSrc || 'guepardo-logo_2.png',
+          logoSize: Number(document.getElementById('cfgLogoSize').value) || 40
+        };
+        state.deliveryFee = Number(document.getElementById('cfgDelFee').value) || 0;
+        state.freeAbove = Number(document.getElementById('cfgFreeAbove').value) || 299;
+        state.freelanceDoc = document.getElementById('cfgDoc').value.trim() || 'FL-724876109';
+        state.ui = {
+          showAnnouncement: document.getElementById('cfgShowAnnouncement').checked,
+          showLogo: document.getElementById('cfgShowLogo').checked,
+          showHeroBox: document.getElementById('cfgShowHeroBox').checked,
+          showFooterDoc: document.getElementById('cfgShowFooterDoc').checked,
+          heroBadge: document.getElementById('cfgHeroBadge').value.trim() || DEFAULT_STATE.ui.heroBadge,
+          footerNote: document.getElementById('cfgFooterNote').value.trim() || DEFAULT_STATE.ui.footerNote
+        };
+        save();
+        if (window.__gpFirebase?.saveSettings) {
+          window.__gpFirebase.saveSettings({
+            appClosed: state.appClosed, appName: state.appName, appSub: state.appSub, maintMessage: state.maintMessage,
+            theme: state.theme, announcement: state.announcement, heroTitle: state.heroTitle, heroDesc: state.heroDesc,
+            whatsapp: state.whatsapp, deliveryFee: state.deliveryFee, freeAbove: state.freeAbove, freelanceDoc: state.freelanceDoc,
+            categories: state.categories, products: state.products
+          });
+        }
+        applyAppThemeAndLock(); renderStore(); renderCart(); toast('تم حفظ الإعدادات');
+      });
+
+      document.getElementById('cfgBgFile').addEventListener('change', (e) => {
+        const f = e.target.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => { state.theme.bgImage = String(r.result || ''); document.getElementById('cfgBgImage').value = state.theme.bgImage; save(); applyAppThemeAndLock(); toast('تم تحديث الخلفية'); };
+        r.readAsDataURL(f);
+      });
+      document.getElementById('cfgLogoFile').addEventListener('change', (e) => {
+        const f = e.target.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => { state.theme.logoSrc = String(r.result || ''); save(); applyAppThemeAndLock(); toast('تم تحديث الشعار'); };
+        r.readAsDataURL(f);
+      });
+      document.getElementById('cfgLogoSize').addEventListener('input', (e) => {
+        state.theme.logoSize = Number(e.target.value) || 40;
+        applyAppThemeAndLock();
+      });
+      const LUXURY_PRESETS = {
+        royal: { bg: '#2B0710', card: '#3A0A15', gold: '#D8B57A', text: '#FAF6F1' },
+        obsidian: { bg: '#0F0F11', card: '#1A1A1E', gold: '#D8B57A', text: '#FAF6F1' },
+        cream: { bg: '#FAF6F1', card: '#FFFFFF', gold: '#9F7A42', text: '#2B0710' },
+        emerald: { bg: '#06231C', card: '#0D352B', gold: '#D8B57A', text: '#FAF6F1' }
+      };
+      document.querySelectorAll('[data-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = LUXURY_PRESETS[btn.dataset.preset];
+          if (!p) return;
+          state.theme = { ...state.theme, ...p };
+          save();
+          renderAdmin();
+          applyAppThemeAndLock();
+          toast('تم تطبيق الثيم الفخم');
+        });
+      });
+      document.getElementById('clearBgBtn').addEventListener('click', () => { state.theme.bgImage = ''; state.theme.bgGradient = 'none'; save(); applyAppThemeAndLock(); toast('تمت إزالة الخلفية'); });
+
+      document.getElementById('addFieldBtn').addEventListener('click', () => {
+        const lbl = document.getElementById('newFieldLabel').value.trim(); if (!lbl) return;
+        const price = Number(document.getElementById('newFieldPrice').value) || 0;
+        state.extraFields.push({ id: 'ef-' + Date.now(), label: lbl, price, type: price > 0 ? 'checkbox' : 'text', checked: false, value: '' });
+        document.getElementById('newFieldLabel').value = ''; document.getElementById('newFieldPrice').value = '';
+        save(); renderAdmin(); renderCart(); toast('تمت إضافة الخيار');
+      });
+
+      document.getElementById('addProdForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.products.unshift({ id: 'p-' + Date.now(), name: document.getElementById('pName').value.trim(), cat: document.getElementById('pCat').value, price: Number(document.getElementById('pPrice').value) || 0, desc: document.getElementById('pDesc').value.trim() });
+        save(); e.target.reset(); renderStore(); toast('تمت إضافة المنتج');
+      });
+
+      document.getElementById('resetStatsBtn').addEventListener('click', () => { state.stats = { visits: 0, sessions: 0, clicks: 0, logs: [] }; save(); renderAdmin(); });
+      document.getElementById('exportBackupBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'guepardo-app-backup.json'; a.click(); URL.revokeObjectURL(url);
+      });
+      document.getElementById('importBackupInput').addEventListener('change', (e) => {
+        const f = e.target.files?.[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => { try { state = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...JSON.parse(String(r.result)) }; save(); applyAppThemeAndLock(); renderStore(); renderCart(); renderOrders(); renderAdmin(); toast('تم الاستيراد'); } catch { toast('ملف غير صالح'); } };
+        r.readAsText(f);
+      });
+
+      window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; document.getElementById('installAppBtn').classList.remove('hidden'); });
+      document.getElementById('installAppBtn').addEventListener('click', async () => { if (!deferredInstallPrompt) return; deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice; deferredInstallPrompt = null; });
+
+      if (!sessionStorage.getItem('gp_sess')) { sessionStorage.setItem('gp_sess', '1'); track('session', 'جلسة جديدة'); }
+      track('visit', 'دخول التطبيق');
+      syncOwnerNav();
+      applyAppThemeAndLock();
+      renderStore();
+      renderCart();
+    })();
+  </script>
+</body>
+</html>
